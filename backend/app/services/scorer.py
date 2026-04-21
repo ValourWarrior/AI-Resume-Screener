@@ -1,4 +1,5 @@
 from sentence_transformers import SentenceTransformer, util
+from app.services.experience_extractor import experience_match_score
 
 # Load the S-BERT model
 # all-MiniLM-L6-v2 is fast and efficient
@@ -14,7 +15,7 @@ def calculate_similarity(text1: str, text2: str) -> float:
     cosine_scores = util.cos_sim(embeddings1, embeddings2)
     return cosine_scores[0][0].item()
 
-def rank_resumes(jd_text: str, jd_skills: set, jd_experience: float, resume_data: list) -> list:
+def rank_resumes(jd_text: str, jd_skills: set, jd_experience: dict, resume_data: list) -> list:
     results = []
     
     for resume in resume_data:
@@ -35,22 +36,8 @@ def rank_resumes(jd_text: str, jd_skills: set, jd_experience: float, resume_data
             skill_match_percentage = 0.0
             
         # 3. Calculate Experience Match
-        resume_experience = resume.get("experience", 0.0)
-        
-        if jd_experience > 0:
-            # If resume has equal or more experience, it's a 100% match.
-            # Otherwise, calculate the percentage.
-            if resume_experience >= jd_experience:
-                experience_match_percentage = 100.0
-            else:
-                experience_match_percentage = (resume_experience / jd_experience) * 100
-        else:
-            # If JD does not mention specific experience, we don't penalize.
-            # Just give a small bonus for having any experience.
-            if resume_experience > 0:
-                experience_match_percentage = 100.0
-            else:
-                experience_match_percentage = 80.0
+        resume_experience = resume.get("experience", {})
+        experience_match_percentage = float(experience_match_score(jd_experience, resume_experience))
                 
         # 4. Combined Score (50% semantic, 30% skill match, 20% experience match)
         # Normalize semantic_sim from [-1, 1] to [0, 1] then to percentage [0, 100]
@@ -66,8 +53,8 @@ def rank_resumes(jd_text: str, jd_skills: set, jd_experience: float, resume_data
             "matching_skills": list(matching_skills),
             "missing_skills": list(missing_skills),
             "experience_match_percentage": round(experience_match_percentage, 2),
-            "resume_experience": resume_experience,
-            "jd_experience": jd_experience,
+            "resume_experience": resume_experience.get("total_years", 0),
+            "jd_experience": jd_experience.get("total_years", 0),
         })
         
     # Sort by overall score descending

@@ -1,32 +1,56 @@
 import re
+from typing import Dict, List, Optional
 
-def extract_years_of_experience(text: str) -> float:
+def _parse_years(text: str) -> List[int]:
+    matches = re.findall(r"\b(\d{1,2})\+?\s*(?:years|yrs)\b", text.lower())
+    return [int(m) for m in matches]
+
+def classify_experience_level(years: int) -> str:
+    if years >= 5:
+        return "Senior"
+    if years >= 2:
+        return "Mid"
+    if years > 0:
+        return "Entry"
+    return "Unknown"
+
+def extract_experience_info(text: str) -> Dict[str, object]:
     """
-    Heuristically extracts the maximum 'years of experience' mentioned in the text.
-    Returns 0.0 if no experience is found.
+    Extract total years and basic per-skill experience mentions.
     """
-    # Lowercase text for easier matching
-    text = text.lower()
+    years = _parse_years(text)
+    total_years = max(years) if years else 0
+
+    by_skill: Dict[str, int] = {}
+    for match in re.finditer(
+        r"\b(\d{1,2})\+?\s*(?:years|yrs)\s+(?:of\s+)?([A-Za-z][A-Za-z0-9\+\#\. ]{1,30})",
+        text,
+        flags=re.IGNORECASE,
+    ):
+        count = int(match.group(1))
+        # Strip and lower to normalize instead of missing utils_ner
+        skill = match.group(2).strip().lower()
+        if skill:
+            by_skill[skill] = max(by_skill.get(skill, 0), count)
+
+    level = classify_experience_level(total_years)
+    return {"total_years": total_years, "level": level, "by_skill": by_skill}
+
+def experience_match_score(jd_exp: Dict[str, object], resume_exp: Dict[str, object]) -> int:
+    """Compute 0-100 alignment score between JD and resume levels."""
+    jd_level = jd_exp.get("level") if jd_exp else "Unknown"
+    resume_level = resume_exp.get("level") if resume_exp else "Unknown"
     
-    # Common patterns for years of experience
-    # Matches: "5 years of experience", "5+ yrs experience", "over 10 years experience"
-    patterns = [
-        r'(\d+(?:\.\d+)?)\s*(?:\+|plus)?\s*(?:years?|yrs?)\s*(?:of\s*)?experience',
-        r'experience:?\s*(\d+(?:\.\d+)?)\s*(?:\+|plus)?\s*(?:years?|yrs?)',
-        r'(?:with|over|more than)\s*(\d+(?:\.\d+)?)\s*(?:years?|yrs?)(?:\s*of)?\s*experience'
-    ]
-    
-    max_years = 0.0
-    
-    for pattern in patterns:
-        matches = re.findall(pattern, text)
-        for match in matches:
-            try:
-                years = float(match)
-                # Cap at 50 years to avoid ridiculous numbers from mis-parses
-                if years > max_years and years < 50:
-                    max_years = years
-            except ValueError:
-                continue
-                
-    return max_years
+    if jd_level == "Unknown" or resume_level == "Unknown":
+        return 50
+
+    levels = {"Entry": 1, "Mid": 2, "Senior": 3}
+    jd_value = levels.get(jd_level, 0)
+    resume_value = levels.get(resume_level, 0)
+    diff = resume_value - jd_value
+
+    if diff >= 0:
+        return 95 if diff == 0 else 85
+    if diff == -1:
+        return 60
+    return 35

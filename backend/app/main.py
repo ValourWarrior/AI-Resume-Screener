@@ -8,7 +8,7 @@ import tempfile
 from app.services.pdf_extractor import extract_text_from_pdf
 from app.services.skill_extractor import extract_skills
 from app.services.scorer import rank_resumes
-from app.services.experience_extractor import extract_years_of_experience
+from app.services.experience_extractor import extract_experience_info
 
 app = FastAPI(title="AI Resume Screener API")
 
@@ -53,7 +53,7 @@ async def analyze_resumes(
     
     # Process job description skills and experience
     jd_skills = extract_skills(jd_text)
-    jd_experience = extract_years_of_experience(jd_text)
+    jd_experience = extract_experience_info(jd_text)
     
     resume_data = []
     
@@ -68,7 +68,7 @@ async def analyze_resumes(
         try:
             resume_text = extract_text_from_pdf(temp_res_path)
             resume_skills = extract_skills(resume_text)
-            resume_experience = extract_years_of_experience(resume_text)
+            resume_experience = extract_experience_info(resume_text)
             
             resume_data.append({
                 "filename": resume.filename,
