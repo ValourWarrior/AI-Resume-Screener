@@ -15,31 +15,50 @@ def _parse_years(text: str) -> List[int]:
     for pattern in explicit_patterns:
         for match in re.findall(pattern, text):
             try:
-                matches.append(int(float(match)))
+                matches.append(float(match))
             except ValueError:
                 pass
                 
-    # 2. Look for all years mentioned to find the chronological span
+    # 2. Look for date ranges (e.g., 2018 - 2021) to find the chronological span
     import datetime
     current_year = datetime.datetime.now().year
+    year_ranges = []
     
-    # Find all 4-digit numbers that look like recent years (1980 to current year)
-    years_found = [int(y) for y in re.findall(r"\b(19[8-9]\d|20[0-2]\d)\b", text)]
+    # Match patterns like: 2018 - 2021, 2020 to Present
+    range_pattern = r"\b(19[8-9]\d|20[0-2]\d)\s*(?:-|to|–|until)\s*(present|current|now|to\s*date|19[8-9]\d|20[0-2]\d)\b"
     
-    if years_found:
-        min_year = min(years_found)
+    for match in re.finditer(range_pattern, text):
+        start_year = int(match.group(1))
+        end_str = match.group(2).replace(" ", "")
         
-        # If the resume indicates current employment
-        if re.search(r"\b(present|current|now|to date)\b", text):
-            max_year = current_year
+        if end_str in ('present', 'current', 'now', 'todate'):
+            end_year = current_year
         else:
-            max_year = max(years_found)
-            
+            try:
+                end_year = int(end_str)
+            except ValueError:
+                continue
+                
         # If the span makes sense (less than 45 years of experience)
-        if max_year > min_year and (max_year - min_year) < 45:
-            matches.append(max_year - min_year)
+        if end_year >= start_year and (end_year - start_year) < 45:
+            year_ranges.append((start_year, end_year))
             
-    return matches
+    if year_ranges:
+        # Merge overlapping ranges
+        year_ranges.sort()
+        merged = [year_ranges[0]]
+        for current in year_ranges[1:]:
+            previous = merged[-1]
+            if current[0] <= previous[1]:
+                merged[-1] = (previous[0], max(previous[1], current[1]))
+            else:
+                merged.append(current)
+                
+        total_span = sum(end - start for start, end in merged)
+        if total_span > 0:
+            matches.append(float(total_span))
+            
+    return [int(round(m)) for m in matches]
 
 def classify_experience_level(years: int) -> str:
     if years >= 5:
@@ -58,15 +77,25 @@ def extract_experience_info(text: str) -> Dict[str, object]:
     total_years = max(years) if years else 0
 
     by_skill: Dict[str, int] = {}
+    
+    # Improved regex for per-skill experience mentions
+    skill_pattern = r"(?<!\d)(\d{1,2}(?:\.\d+)?)\+?\s*(?:years?|yrs?)(?:\s+of)?(?:\s+experience)?(?:\s+in\s+|\s+with\s+|\s+)(?!experience\b)([A-Za-z][A-Za-z0-9\+\#\. ]{1,30})"
+    
     for match in re.finditer(
-        r"\b(\d{1,2})\+?\s*(?:years|yrs)\s+(?:of\s+)?([A-Za-z][A-Za-z0-9\+\#\. ]{1,30})",
+        skill_pattern,
         text,
         flags=re.IGNORECASE,
     ):
-        count = int(match.group(1))
-        # Strip and lower to normalize instead of missing utils_ner
-        skill = match.group(2).strip().lower()
-        if skill:
+        try:
+            count = int(round(float(match.group(1))))
+        except ValueError:
+            continue
+            
+        skill_raw = match.group(2).strip().lower()
+        # Clean up skill (stop at punctuation)
+        skill = re.split(r'[.,\n;]', skill_raw)[0].strip()
+        
+        if skill and len(skill) > 1 and skill not in ("a", "the", "an", "my", "this", "that"):
             by_skill[skill] = max(by_skill.get(skill, 0), count)
 
     level = classify_experience_level(total_years)
