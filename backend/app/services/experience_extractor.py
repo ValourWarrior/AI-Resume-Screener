@@ -2,8 +2,44 @@ import re
 from typing import Dict, List, Optional
 
 def _parse_years(text: str) -> List[int]:
-    matches = re.findall(r"\b(\d{1,2})\+?\s*(?:years|yrs)\b", text.lower())
-    return [int(m) for m in matches]
+    text = text.lower()
+    matches = []
+    
+    # 1. Look for explicit mentions of "X years"
+    # Relaxed boundaries to catch more formats
+    explicit_patterns = [
+        r"(?<!\d)(\d{1,2}(?:\.\d+)?)\s*\+?\s*(?:years?|yrs?)",
+        r"(?:experience|exp)[\s:]*(\d{1,2}(?:\.\d+)?)"
+    ]
+    
+    for pattern in explicit_patterns:
+        for match in re.findall(pattern, text):
+            try:
+                matches.append(int(float(match)))
+            except ValueError:
+                pass
+                
+    # 2. Look for all years mentioned to find the chronological span
+    import datetime
+    current_year = datetime.datetime.now().year
+    
+    # Find all 4-digit numbers that look like recent years (1980 to current year)
+    years_found = [int(y) for y in re.findall(r"\b(19[8-9]\d|20[0-2]\d)\b", text)]
+    
+    if years_found:
+        min_year = min(years_found)
+        
+        # If the resume indicates current employment
+        if re.search(r"\b(present|current|now|to date)\b", text):
+            max_year = current_year
+        else:
+            max_year = max(years_found)
+            
+        # If the span makes sense (less than 45 years of experience)
+        if max_year > min_year and (max_year - min_year) < 45:
+            matches.append(max_year - min_year)
+            
+    return matches
 
 def classify_experience_level(years: int) -> str:
     if years >= 5:
