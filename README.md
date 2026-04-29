@@ -6,9 +6,12 @@ An intelligent resume screening application that leverages Natural Language Proc
 
 - **Upload Job Description**: Paste text or upload a PDF.
 - **Upload Resumes**: Bulk upload candidate resumes in PDF format.
-- **AI Analysis**: Extracts skills using spaCy and computes semantic similarity using S-BERT (`all-MiniLM-L6-v2`).
-- **Smart Ranking**: Ranks candidates using a combined weighted score (60% semantic similarity + 40% skill match).
-- **Skill Extraction**: Identifies matching and missing skills instantly.
+- **AI Analysis**: Computes semantic similarity using S-BERT (`all-MiniLM-L6-v2`).
+- **Skill Extraction**: Identifies matching and missing skills instantly using spaCy and a custom skills taxonomy.
+- **Experience Extraction**: Intelligently parses candidate experience (total years, per-skill experience) and matches it to JD requirements.
+- **Smart Ranking**: Ranks candidates using a combined weighted score (50% Semantic Similarity + 30% Skill Match + 20% Experience Match).
+- **Analytics Dashboard**: Visualizes score distributions, most frequent missing skills, and top candidates using interactive charts.
+- **Evaluation Metrics & Optimization**: Built-in API endpoints to evaluate the screener's performance (Accuracy, F1, Precision, Recall) against human ground-truth and automatically optimize the scoring threshold.
 - **Modern UI**: Dark/light mode, drag-and-drop file upload, animated transitions, and professional design built with Next.js & Tailwind CSS.
 
 ## Technology Stack
